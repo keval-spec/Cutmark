@@ -8,6 +8,7 @@
  * Buckets are private. Files are served through /api/files/... which checks
  * ownership / role before streaming bytes.
  */
+import "@/lib/env-aliases";
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";

@@ -185,35 +185,35 @@ npm run build && CHROME_PATH=/usr/bin/google-chrome npm run test:e2e   # or `npx
 
 ## Deploying on free tiers (Vercel Hobby + Supabase Free)
 
-1. **Supabase project**, Region Mumbai (ap-south-1) for Indian users:
-   - **Database → Connect** gives you two strings:
-     - *Transaction pooler* (port **6543**) → `DATABASE_URL`, with `?pgbouncer=true&connection_limit=1` appended;
-     - *Session pooler / direct* (port **5432**) → `DIRECT_URL`.
-   - **Project Settings → API** gives the project URL (`NEXT_PUBLIC_SUPABASE_URL`) and the `service_role` key (`SUPABASE_SERVICE_ROLE_KEY`). The service-role key stays **server-only**.
-   - Create the private buckets once from your machine:
-     ```bash
-     npx tsx --env-file=.env.production.local scripts/setup-storage.ts
-     ```
-2. **Migrate and seed once** from your machine, with the Supabase URLs in your env:
-   ```bash
-   npx prisma migrate deploy && npm run db:seed
-   ```
-3. **Vercel project.** Import the repo with framework *Next.js*, and set these environment variables (Production + Preview):
+**Easiest path: the Supabase integration.**
+1. Import the GitHub repo into Vercel (framework *Next.js*).
+2. **Vercel → Storage → Connect Database → Supabase**, with no prefix. This adds `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and related variables. The app reads them directly (`src/lib/env-aliases.ts`).
+3. Add these yourself under Settings → Environment Variables (Production + Preview):
 
    | Variable | Value |
    |---|---|
-   | `DATABASE_URL` | Supabase transaction-pooler URL |
-   | `DIRECT_URL` | Supabase session / direct URL |
    | `AUTH_SECRET` | `openssl rand -base64 32` |
    | `AUTH_TRUST_HOST` | `true` |
    | `NEXT_PUBLIC_APP_URL` | `https://<your-app>.vercel.app` |
-   | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
-   | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role key |
-   | `CRON_SECRET` | any random string |
-   | `RESEND_API_KEY`, `EMAIL_FROM` | optional — email notifications |
+   | `RESEND_API_KEY`, `EMAIL_FROM` | optional: email notifications |
 
-   The `vercel-build` script runs `prisma migrate deploy` on every deploy.
-4. **Keep-alive.** `vercel.json` schedules a daily cron to `/api/health`, which touches the database, so the free Supabase project doesn't pause after a week of inactivity. Hobby allows one daily cron.
+4. Deploy. `vercel-build` runs `scripts/vercel-deploy.ts`, which:
+   - applies migrations;
+   - creates the three private storage buckets;
+   - loads the demo data, **only if the database has no users yet**.
+
+   Later deploys never touch existing data. To start over, use Admin → Settings → Reset demo data.
+
+**Without the integration**, set the variables by hand instead. Explicit names always take priority:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Supabase transaction pooler (port **6543**) + `?pgbouncer=true&connection_limit=1` |
+| `DIRECT_URL` | Supabase **session pooler** (port **5432**, host `aws-0-…pooler.supabase.com`). Not `db.<ref>.supabase.co`, which is IPv6-only and unreachable from Vercel builds |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase `service_role` key (server-only) |
+
+**Keep-alive.** `vercel.json` schedules a daily cron to `/api/health`, which touches the database, so the free Supabase project doesn't pause after a week of inactivity. Hobby allows one daily cron.
 
 **Free-tier guardrails already in place:**
 

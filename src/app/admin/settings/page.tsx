@@ -1,4 +1,5 @@
 import { getSettings } from "@/lib/settings";
+import { storage } from "@/lib/storage";
 import { prisma } from "@/lib/prisma";
 import { SettingsForm, DemoReset } from "@/components/admin/settings-form";
 
@@ -10,7 +11,7 @@ export default async function SettingsPage() {
     getSettings(),
     Promise.all([prisma.user.count(), prisma.order.count(), prisma.proof.count(), prisma.printFile.count()]),
   ]);
-  const storageDriver = process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL ? "Supabase Storage" : "Local disk (.storage/)";
+  const storageDriver = storage().name === "supabase" ? "Supabase Storage" : "Local disk (.storage/)";
   const email = process.env.RESEND_API_KEY ? "Resend (email + in-app)" : "In-app only (set RESEND_API_KEY to email)";
 
   return (

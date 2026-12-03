@@ -1,3 +1,4 @@
+import "@/lib/env-aliases";
 import { PrismaClient } from "@prisma/client";
 
 // Reuse a single client across hot reloads / serverless invocations.
