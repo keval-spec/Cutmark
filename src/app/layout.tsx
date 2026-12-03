@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { appUrl } from "@/lib/app-url";
 import { Inter, Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
@@ -8,7 +9,7 @@ const heading = Space_Grotesk({ variable: "--font-heading", subsets: ["latin"], 
 const code = JetBrains_Mono({ variable: "--font-code", subsets: ["latin"], weight: ["400", "500", "600"], display: "swap" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(appUrl()),
   title: { default: "Cutmark — Design it. Proof it. Print it.", template: "%s · Cutmark" },
   description:
     "Web-to-print for labels & stickers, race numbers, MTB boards, stamps, trophies and laser-cut work. Instant prices, in-browser design, versioned proofs.",

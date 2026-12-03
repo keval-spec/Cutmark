@@ -35,7 +35,7 @@ export async function SiteHeader() {
         </div>
       </div>
       <div className="border-b border-border bg-bg/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-2.5 px-4 sm:gap-4 sm:px-6">
           <MobileNav nav={nav} links={LINKS} />
           <Logo />
           <ProductsMenu nav={nav} />

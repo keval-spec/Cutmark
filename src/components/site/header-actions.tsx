@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { ShoppingBag, UserRound, LayoutDashboard } from "lucide-react";
 import { useCartCount } from "@/components/site/use-cart-count";
 import { buttonClass } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function HeaderActions() {
   const { data: session, status } = useSession();
@@ -33,7 +34,8 @@ export function HeaderActions() {
       {status === "authenticated" ? (
         <Link
           href="/account"
-          className="flex h-11 items-center gap-2 rounded-full border border-border-strong pl-1.5 pr-4 text-sm font-semibold transition-colors hover:border-ink"
+          aria-label="Your account"
+          className="flex h-11 items-center gap-2 rounded-full border border-border-strong pl-1.5 pr-1.5 text-sm sm:pr-4 font-semibold transition-colors hover:border-ink"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-xs font-bold text-white">
             {(session.user.name ?? "?").slice(0, 1).toUpperCase()}
@@ -41,8 +43,8 @@ export function HeaderActions() {
           <span className="hidden sm:inline">Account</span>
         </Link>
       ) : (
-        <Link href="/login" className={buttonClass("dark", "md", status === "loading" ? "opacity-0" : "")}>
-          <UserRound className="h-4 w-4" /> Sign in
+        <Link href="/login" className={buttonClass("dark", "md", cn("px-4 sm:px-5", status === "loading" && "opacity-0"))}>
+          <UserRound className="h-4 w-4 max-[379px]:hidden" /> Sign in
         </Link>
       )}
     </div>

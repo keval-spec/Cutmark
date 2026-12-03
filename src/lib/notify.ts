@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 /**
  * Notifications (PRD §13: order updates, proof status, completion alerts).
  * Always stored in-app; additionally emailed through Resend when RESEND_API_KEY
@@ -15,7 +16,7 @@ export interface NotifyInput {
 async function sendEmail(to: string, subject: string, text: string, link?: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key) return false;
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const base = appUrl();
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
