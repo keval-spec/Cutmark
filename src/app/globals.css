@@ -1,0 +1,226 @@
+@import "tailwindcss";
+
+/*
+  Cutmark — "boutique industrial" design tokens.
+  Neutral warm paper base, near-black ink, one confident accent that drives
+  every call to action. Semantic status colours are separate from the accent.
+  Token names (surface, text, muted, accent, fresh/warm/hot) are shared with
+  the reused UI kit.
+*/
+
+:root {
+  --bg: #f5f4f0;
+  --surface: #ffffff;
+  --surface-2: #eceae4;
+  --ink: #0e0f12;
+  --ink-2: #1b1d22;
+  --border: #e0ddd5;
+  --border-strong: #c9c4b8;
+  --text: #0e0f12;
+  --muted: #5f636b;
+  --accent: #ff4a1c;
+  --accent-hover: #e63d12;
+  --accent-foreground: #ffffff;
+  --accent-soft: #ffe8df;
+  --fresh: #1a8a4c;
+  --fresh-soft: #dff3e7;
+  --warm: #a76608;
+  --warm-soft: #fdf0d5;
+  --hot: #d92d20;
+  --hot-soft: #fde4e1;
+  --info: #2f6bff;
+  --info-soft: #e2eaff;
+  --ring: #ff4a1c;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-fresh: var(--fresh);
+  --color-fresh-soft: var(--fresh-soft);
+  --color-warm: var(--warm);
+  --color-warm-soft: var(--warm-soft);
+  --color-hot: var(--hot);
+  --color-hot-soft: var(--hot-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+  --font-mono: var(--font-code);
+}
+
+/*
+  Design fonts used INSIDE artwork (designer, previews, gallery). Real family
+  names so the same SVG renders identically here and on the server.
+  Latin-subset variable WOFF2 — only downloaded when a design uses them.
+*/
+@font-face { font-family: "Inter"; src: url("/fonts/Inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Space Grotesk"; src: url("/fonts/SpaceGrotesk.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Oswald"; src: url("/fonts/Oswald.woff2") format("woff2"); font-weight: 200 700; font-display: swap; }
+@font-face { font-family: "Playfair Display"; src: url("/fonts/PlayfairDisplay.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+
+* {
+  border-color: var(--border);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ── Signature motif: printer's crop marks on corners ─────────────────────── */
+.cropmarks {
+  position: relative;
+}
+.cropmarks::before,
+.cropmarks::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+.cropmarks::before {
+  top: -7px;
+  left: -7px;
+  border-top: 1.5px solid var(--border-strong);
+  border-left: 1.5px solid var(--border-strong);
+}
+.cropmarks::after {
+  bottom: -7px;
+  right: -7px;
+  border-bottom: 1.5px solid var(--border-strong);
+  border-right: 1.5px solid var(--border-strong);
+}
+.cropmarks:hover::before {
+  transform: translate(-3px, -3px);
+  border-color: var(--accent);
+}
+.cropmarks:hover::after {
+  transform: translate(3px, 3px);
+  border-color: var(--accent);
+}
+
+/* Dotted "cutting mat" background */
+.mat {
+  background-color: var(--surface-2);
+  background-image: radial-gradient(color-mix(in oklab, var(--ink) 14%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.mat-dark {
+  background-color: var(--ink);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* ── Motion ────────────────────────────────────────────────────────────────── */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: marquee 40s linear infinite;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-rise {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes tick {
+  0% { transform: translateY(-30%); opacity: 0.2; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.animate-tick {
+  animation: tick 0.25s ease-out;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-8px) rotate(var(--r, 0deg)); }
+}
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--bg) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Hide number input spinners (we provide steppers) */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Mobile safety: a grid with no column template of its own gets one column that
+   can't grow past the screen (an implicit auto column grows to fit its widest
+   child, e.g. a long file name). Any grid-cols-* utility overrides this. */
+@layer base {
+  .grid:not(.grid-flow-col) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

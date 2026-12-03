@@ -1,0 +1,24 @@
+# Local development database only. Production uses a Supabase (free tier) project.
+# Port 5434 avoids clashing with a system Postgres on 5432.
+services:
+  db:
+    image: postgres:17
+    container_name: cutmark-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cutmark
+      POSTGRES_PASSWORD: cutmark
+      POSTGRES_DB: cutmark
+    ports:
+      - "5434:5432"
+    volumes:
+      - cutmark-pgdata:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cutmark"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cutmark-pgdata:

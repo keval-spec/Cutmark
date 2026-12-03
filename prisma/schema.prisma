@@ -1,0 +1,479 @@
+// Cutmark — data model for a parameter-driven web-to-print platform.
+//
+// Design principles
+// - One Product models many variants: size / material / orientation / quantity
+//   live in JSON parameter schemas, never as one SKU per dimension.
+// - Money is stored as integer minor units (paise) to avoid float rounding.
+// - Orders SNAPSHOT configuration, price and design, so editing the catalogue
+//   never rewrites history.
+// - Proofs are versioned (v1, v2, ...) and every approve / change-request is
+//   logged in ProofDecision. Print files unlock only after approval.
+// - Activity is an append-only audit trail of everything that happens to an order.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"] // rhel = Vercel runtime
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // pooled (Supabase transaction pooler in prod)
+  directUrl = env("DIRECT_URL") // direct / session connection for migrations
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum AccountType {
+  INDIVIDUAL
+  CORPORATE
+}
+
+/// The production pipeline from PRD §11, in order.
+enum OrderStatus {
+  QUOTE // priced but unpaid
+  ORDER // paid, waiting for artwork check
+  ARTWORK // artwork received / being prepared
+  PROOF // proof issued, awaiting customer decision
+  PRODUCTION // proof approved, print files unlocked
+  COMPLETED // finished and dispatched / collected
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum FulfilmentMethod {
+  DELIVERY
+  PICKUP
+}
+
+enum DesignSource {
+  DESIGNER // built in the in-browser designer
+  UPLOAD // customer uploaded finished artwork
+}
+
+enum ProofStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+  SUPERSEDED
+}
+
+enum ProofDecisionType {
+  APPROVED
+  CHANGES_REQUESTED
+}
+
+enum PrintFileKind {
+  PDF
+  PNG
+  ZIP
+}
+
+enum ActivityType {
+  ORDER_CREATED
+  PAYMENT_RECEIVED
+  PAYMENT_FAILED
+  STATUS_CHANGED
+  PROOF_ISSUED
+  PROOF_APPROVED
+  PROOF_CHANGES_REQUESTED
+  FILES_GENERATED
+  ARCHIVED
+  REORDERED
+  NOTE
+}
+
+// ─── Identity ───────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(CUSTOMER)
+  phone        String?
+  company      String?
+  // Future corporate / multi-account ordering (PRD §14).
+  accountId    String?
+  account      Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  designs        Design[]
+  cartItems      CartItem[]
+  orders         Order[]
+  proofsCreated  Proof[]         @relation("ProofCreator")
+  proofDecisions ProofDecision[]
+  notifications  Notification[]
+  activities     Activity[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Account {
+  id        String      @id @default(cuid())
+  name      String
+  type      AccountType @default(INDIVIDUAL)
+  createdAt DateTime    @default(now())
+
+  users  User[]
+  orders Order[]
+
+  @@map("accounts")
+}
+
+// ─── Catalogue ──────────────────────────────────────────────────────────────
+
+/// One of the six print divisions. New divisions are rows, not code (PRD §14).
+model Division {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  tagline     String
+  description String
+  image       String // path under /public
+  accent      String? // optional per-division highlight colour
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  products Product[]
+  gallery  GalleryItem[]
+
+  @@map("divisions")
+}
+
+/// A parameter-driven product. See src/lib/catalog/types.ts for the JSON shapes.
+model Product {
+  id          String   @id @default(cuid())
+  divisionId  String
+  division    Division @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  slug        String   @unique
+  name        String
+  summary     String
+  description String
+  image       String
+  /// ProductParams: size range + presets, materials, orientations, qty rules.
+  params      Json
+  /// ProductPricing: area or unit model, rates, setup fee, minimums.
+  pricing     Json
+  /// PrintSpec: bleed, safe margin, DPI for production output.
+  printSpec   Json
+  /// Supports CSV variable-data merge (race numbers, bulk name badges...).
+  supportsCsv Boolean  @default(false)
+  featured    Boolean  @default(false)
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  volumeTiers VolumeTier[]
+  templates   Template[]
+  designs     Design[]
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+  gallery     GalleryItem[]
+
+  @@index([divisionId])
+  @@map("products")
+}
+
+/// Automatic volume discount. productId = null makes it a global tier.
+model VolumeTier {
+  id          String   @id @default(cuid())
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  minQty      Int
+  discountPct Int // whole percent, e.g. 10 = 10%
+
+  @@unique([productId, minQty])
+  @@map("volume_tiers")
+}
+
+/// Designer template: printable areas + placeholders with fitting rules.
+model Template {
+  id           String   @id @default(cuid())
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name         String
+  previewImage String?
+  /// TemplateLayout: canvas size, print areas, placeholders + fit rules, starter elements.
+  layout       Json
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  designs Design[]
+
+  @@index([productId])
+  @@map("templates")
+}
+
+model GalleryItem {
+  id         String   @id @default(cuid())
+  divisionId String
+  division   Division @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+  productId  String?
+  product    Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  title      String
+  caption    String?
+  /// Photo of the finished job (optional).
+  image      String?
+  /// DesignDocument of the job, rendered with the same engine as proofs.
+  design     Json?
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([divisionId])
+  @@map("gallery_items")
+}
+
+// ─── Designs & cart ─────────────────────────────────────────────────────────
+
+model Design {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  templateId    String?
+  template      Template?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  name          String
+  /// ProductConfig used when the design was made (size, material, ...).
+  config        Json
+  /// DesignDocument: elements placed inside print areas. Empty for uploads.
+  data          Json?
+  source        DesignSource @default(DESIGNER)
+  uploadPath    String? // storage path of uploaded artwork
+  uploadName    String?
+  thumbnailPath String?
+  /// Shown in "Saved designs" for reuse (PRD §09).
+  isSaved       Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@index([userId, isSaved])
+  @@map("designs")
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  designId  String?
+  design    Design?  @relation(fields: [designId], references: [id], onDelete: SetNull)
+  config    Json
+  quantity  Int
+  csvPath    String?
+  csvRows    Int?
+  /// Placeholder key → CSV column name, for variable-data merge.
+  csvMapping Json?
+  /// Set when the line was copied from a past order (reorder flow).
+  reorderOfId String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@map("cart_items")
+}
+
+// ─── Orders ─────────────────────────────────────────────────────────────────
+
+model Order {
+  id            String           @id @default(cuid())
+  /// Human-friendly number, e.g. CM-000123. Used in file names.
+  number        String           @unique
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  accountId     String?
+  account       Account?         @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  status        OrderStatus      @default(QUOTE)
+  archived      Boolean          @default(false)
+  currency      String           @default("INR")
+  // Totals in paise. total is tax-inclusive; tax is the GST portion of total.
+  subtotal      Int
+  discount      Int              @default(0)
+  tax           Int
+  total         Int
+  taxRateBps    Int // tax rate at time of order, basis points (1800 = 18%)
+  // Simulated payment (demo) — never stores card data.
+  paymentStatus PaymentStatus    @default(PENDING)
+  paymentMethod String?
+  paymentRef    String?
+  paidAt        DateTime?
+  // Contact + fulfilment snapshot
+  contact       Json // { name, email, phone, company? }
+  fulfilment    FulfilmentMethod @default(DELIVERY)
+  address       Json?
+  customerNote  String?
+  reorderOfId   String?
+  reorderOf     Order?           @relation("Reorder", fields: [reorderOfId], references: [id], onDelete: SetNull)
+  reorders      Order[]          @relation("Reorder")
+  completedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  items      OrderItem[]
+  invoice    Invoice?
+  activities Activity[]
+
+  @@index([userId, createdAt])
+  @@index([status, archived])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String   @id @default(cuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  designId       String?
+  design         Design?  @relation(fields: [designId], references: [id], onDelete: SetNull)
+  productName    String // snapshot
+  configSnapshot Json // ProductConfig snapshot
+  /// Full price breakdown at purchase time (PriceQuote).
+  priceSnapshot  Json
+  quantity       Int
+  unitPrice      Int
+  lineTotal      Int
+  csvPath        String?
+  csvRows        Int?
+  csvMapping     Json?
+  createdAt      DateTime @default(now())
+
+  proofs     Proof[]
+  printFiles PrintFile[]
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Proof {
+  id             String      @id @default(cuid())
+  orderItemId    String
+  orderItem      OrderItem   @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  version        Int // 1, 2, 3 ...
+  status         ProofStatus @default(PENDING)
+  previewPath    String?
+  /// The exact design document this proof shows — what is approved is what prints.
+  designSnapshot Json?
+  note           String? // message from the studio with this version
+  createdById    String?
+  createdBy      User?       @relation("ProofCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime    @default(now())
+
+  decisions ProofDecision[]
+
+  @@unique([orderItemId, version])
+  @@map("proofs")
+}
+
+/// Approval log: who decided what on which version, and when (PRD §08).
+model ProofDecision {
+  id        String            @id @default(cuid())
+  proofId   String
+  proof     Proof             @relation(fields: [proofId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  decision  ProofDecisionType
+  comment   String?
+  createdAt DateTime          @default(now())
+
+  @@index([proofId])
+  @@map("proof_decisions")
+}
+
+model PrintFile {
+  id          String        @id @default(cuid())
+  orderItemId String
+  orderItem   OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  kind        PrintFileKind
+  /// OrderID_ProductType_Date_Output naming (PRD §07).
+  fileName    String
+  path        String
+  rowIndex    Int? // CSV row for variable-data output
+  sizeBytes   Int
+  createdAt   DateTime      @default(now())
+
+  @@index([orderItemId])
+  @@map("print_files")
+}
+
+model Invoice {
+  id       String   @id @default(cuid())
+  orderId  String   @unique
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  number   String   @unique // INV-2026-000123
+  issuedAt DateTime @default(now())
+
+  @@map("invoices")
+}
+
+// ─── Notifications & audit ──────────────────────────────────────────────────
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// Append-only audit trail. actorId null = system event.
+model Activity {
+  id        String       @id @default(cuid())
+  orderId   String?
+  order     Order?       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  type      ActivityType
+  message   String
+  meta      Json?
+  createdAt DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([createdAt])
+  @@map("activities")
+}
+
+/// Singleton (id = "singleton") with admin-editable business settings.
+model Setting {
+  id               String  @id @default("singleton")
+  currency         String  @default("INR")
+  taxRateBps       Int     @default(1800) // 18% GST
+  taxLabel         String  @default("GST")
+  pricesIncludeTax Boolean @default(true)
+  deliveryFee      Int     @default(9900) // paise; waived above threshold
+  freeDeliveryOver Int     @default(250000)
+  orderNumberSeq   Int     @default(1000)
+  invoiceNumberSeq Int     @default(1000)
+  demoMode         Boolean @default(true)
+
+  @@map("settings")
+}
